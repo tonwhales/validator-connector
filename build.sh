@@ -1,1 +1,1 @@
-docker build --platform=linux/amd64 -t tonwhales/validator-connector:v2 .
+docker build --platform=linux/amd64 -t tonwhales/validator-connector:v3 .
