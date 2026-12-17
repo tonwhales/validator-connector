@@ -3,7 +3,9 @@ import util from 'util';
 import childProcess from 'child_process';
 import fs from 'fs';
 import tmp from 'tmp';
-const exec = util.promisify(childProcess.exec);
+const execFile = util.promisify(childProcess.execFile);
+
+const VALIDATOR_CONSOLE = '/usr/src/validator-engine-console/validator-engine-console';
 
 async function handleCommand(args: { clientSecret: Buffer, serverPublic: Buffer, endpoint: string, command: string }) {
 
@@ -12,7 +14,13 @@ async function handleCommand(args: { clientSecret: Buffer, serverPublic: Buffer,
     try {
         fs.writeFileSync(secretFile.fd, args.clientSecret);
         fs.writeFileSync(publicFile.fd, args.serverPublic);
-        let res = await exec('/usr/src/validator-engine-console/validator-engine-console -k ' + secretFile.name + ' -p ' + publicFile.name + ' -a ' + args.endpoint + ' -v 0 --cmd "' + args.command + '"', { timeout: 15000 });
+        const res = await execFile(VALIDATOR_CONSOLE, [
+            '-k', secretFile.name,
+            '-p', publicFile.name,
+            '-a', args.endpoint,
+            '-v', '0',
+            '--cmd', args.command,
+        ], { timeout: 15000 });
 
         let stdout = res.stdout.split('\n');
         if (stdout[0].startsWith('connecting')) {
