@@ -1,0 +1,74 @@
+{{- if .Values.ciliumNetworkPolicy.enabled }}
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: {{ include "validator-connector.fullname" . }}
+  labels:
+    {{- include "validator-connector.labels" . | nindent 4 }}
+spec:
+  endpointSelector:
+    matchLabels:
+      {{- include "validator-connector.selectorLabels" . | nindent 6 }}
+  ingress:
+    {{- range .Values.ciliumNetworkPolicy.ingress.fromNamespaces }}
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: {{ . | quote }}
+      toPorts:
+        - ports:
+            - port: {{ $.Values.service.port | quote }}
+              protocol: TCP
+          {{- if $.Values.ciliumNetworkPolicy.ingress.l7.enabled }}
+          rules:
+            http:
+              {{- toYaml $.Values.ciliumNetworkPolicy.ingress.l7.rules | nindent 14 }}
+          {{- end }}
+    {{- end }}
+  egress:
+    {{- if .Values.ciliumNetworkPolicy.egress.dns.enabled }}
+    - toEndpoints:
+        - matchLabels:
+            k8s:k8s-app: kube-dns
+            k8s:io.kubernetes.pod.namespace: kube-system
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:io.cilium.k8s.policy.serviceaccount: coredns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+          {{- with .Values.ciliumNetworkPolicy.egress.dns.matchPatterns }}
+          rules:
+            dns:
+              {{- range . }}
+              - matchPattern: {{ . | quote }}
+              {{- end }}
+          {{- end }}
+    {{- end }}
+    {{- range .Values.ciliumNetworkPolicy.egress.toFQDNs }}
+    - toFQDNs:
+        - matchPattern: {{ . | quote }}
+      toPorts:
+        - ports:
+            - port: "1"
+              endPort: 65535
+              protocol: TCP
+    {{- end }}
+    {{- if .Values.ciliumNetworkPolicy.egress.allowTcpToWorld }}
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except:
+            {{- toYaml .Values.ciliumNetworkPolicy.egress.tcpExceptCIDRs | nindent 12 }}
+        - cidr: ::/0
+      toPorts:
+        - ports:
+            - port: "1"
+              endPort: 65535
+              protocol: TCP
+    {{- end }}
+    {{- range .Values.ciliumNetworkPolicy.egress.additionalRules }}
+    - {{- toYaml . | nindent 6 }}
+    {{- end }}
+{{- end }}

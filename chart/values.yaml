@@ -1,0 +1,171 @@
+# Default values for validator-connector.
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+replicaCount: 2
+
+progressDeadlineSeconds: 600
+revisionHistoryLimit: 10
+
+image:
+  repository: tonwhales/validator-connector
+  pullPolicy: IfNotPresent
+  # Overrides the image tag whose default is the chart appVersion.
+  tag: ""
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+# Distroless nonroot; no in-cluster API client.
+automountServiceAccountToken: false
+
+podAnnotations: {}
+
+# Matches gcr.io/distroless/nodejs26-debian13:nonroot (UID/GID 65532).
+podSecurityContext:
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+  seccompProfile:
+    type: RuntimeDefault
+
+# Writable /tmp for validator-engine-console key files (handleCommand).
+volumes:
+  - name: tmp
+    emptyDir:
+      medium: Memory
+      sizeLimit: 64Mi
+
+volumeMounts:
+  - name: tmp
+    mountPath: /tmp
+
+env:
+  - name: TMPDIR
+    value: /tmp
+
+livenessProbe:
+  failureThreshold: 3
+  httpGet:
+    path: /
+    port: http
+    scheme: HTTP
+  initialDelaySeconds: 3
+  periodSeconds: 10
+  successThreshold: 1
+  timeoutSeconds: 1
+
+readinessProbe:
+  failureThreshold: 3
+  httpGet:
+    path: /
+    port: http
+    scheme: HTTP
+  initialDelaySeconds: 3
+  periodSeconds: 5
+  successThreshold: 1
+  timeoutSeconds: 1
+
+strategy:
+  rollingUpdate:
+    maxSurge: 25%
+    maxUnavailable: 25%
+  type: RollingUpdate
+
+service:
+  type: ClusterIP
+  port: 3000
+
+# Requires Cilium with L7 proxy for ingress HTTP rules.
+ciliumNetworkPolicy:
+  enabled: true
+  ingress:
+    # Traefik controller namespace (e.g. traefik-system).
+    fromNamespaces:
+      - traefik
+    l7:
+      enabled: true
+      rules:
+        - method: GET
+          path: /
+        - method: POST
+          path: /command
+  egress:
+    dns:
+      enabled: true
+      # Empty = any DNS name (Cilium allows resolved IPs for toFQDNs only; console also uses raw IPs).
+      matchPatterns: []
+    # Optional: tighten egress when validators have known DNS names.
+    toFQDNs: []
+    # validator-engine-console: TCP to arbitrary validator IP:port from API body.
+    allowTcpToWorld: true
+    # Block RFC1918, link-local, loopback, CGNAT, ULA (validators are expected on public IPs).
+    tcpExceptCIDRs:
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+      - 127.0.0.0/8
+      - 169.254.0.0/16
+      - 100.64.0.0/10
+      - ::1/128
+      - fe80::/10
+      - fc00::/7
+    additionalRules: []
+
+# Cloudflare Origin CA issuer (API token Secret is provisioned outside the chart, e.g. Terraform).
+originIssuer:
+  enabled: true
+  name: origin-ca-issuer-validator-connector
+  requestType: OriginECC
+  tokenSecretName: origin-ca-api-key-validator-connector
+  tokenSecretKey: key
+
+ingress:
+  enabled: true
+  className: traefik
+  annotations: {}
+  tls:
+    - hosts:
+        - validator-connector.tonhubapi.com
+      secretName: validator-connector-tls
+  hosts:
+    - host: validator-connector.tonhubapi.com
+      paths:
+        - path: /
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 100
+  targetCPUUtilizationPercentage: 80
+  # targetMemoryUtilizationPercentage: 80
+
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}

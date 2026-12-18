@@ -1,0 +1,14 @@
+{{- if .Values.originIssuer.enabled }}
+apiVersion: cert-manager.k8s.cloudflare.com/v1
+kind: OriginIssuer
+metadata:
+  name: {{ .Values.originIssuer.name }}
+  labels:
+    {{- include "validator-connector.labels" . | nindent 4 }}
+spec:
+  requestType: {{ .Values.originIssuer.requestType }}
+  auth:
+    tokenRef:
+      name: {{ .Values.originIssuer.tokenSecretName }}
+      key: {{ .Values.originIssuer.tokenSecretKey }}
+{{- end }}
