@@ -6,7 +6,8 @@
   "author": "Steve Korshakov <steve@korshakov.com>",
   "license": "MIT",
   "scripts": {
-    "build": "tsc"
+    "build": "tsc",
+    "test": "tsc && node --test test/handleCommand.rce.test.js"
   },
   "dependencies": {
     "@types/express": "^4.17.13",
